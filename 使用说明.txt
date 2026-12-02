@@ -9,7 +9,8 @@ eurotrucks2.exe SHA-256:
 
 文件说明
 --------
-dist\ets2_coach_hook.dll    成品 DLL（直接使用）
+ets2_coach_hook.dll        成品 DLL（release 压缩包根目录）
+dist\ets2_coach_hook.dll   成品 DLL（GitHub 仓库中的位置）
 使用说明.txt                本文件
 README.md                   更完整的说明
 docs\REPORT.md              详细研究报告
@@ -19,7 +20,7 @@ LICENSE                     GNU GPL v3.0 许可证
 一、安装
 --------
 1. 关闭游戏。
-2. 把 dist\ets2_coach_hook.dll 复制到：
+2. 把 ets2_coach_hook.dll 复制到：
 
    <游戏目录>\bin\win_x64\plugins\
 
