@@ -1,0 +1,37 @@
+exe: <repo>\eurotrucks2.exe
+sha256: 055ec5343d53bd427de54b06eca74937f0d348dbb0c5d71862edddcf45e2db66
+hook_result size: dll=72 python=72
+
+[test1 pristine] state=1 mode=1
+   image_size     0x39f8000
+   timestamp      0x6af6fd2f
+   string_rva     0x22b57d8
+   fade_rva       0x22b57f8
+   lea_rva        0x5ac0c1
+   cmp_rva        0x5ac0b8
+   branch_rva     0x5ac0bf
+   branch_len     0x2
+   struct_disp    0x470
+   je_target_rva  0x5ac0e8
+   orig_byte      0x74
+   new_byte       0xeb
+   exact_hits     0x1
+   refs           0x1
+   branch before: 7427 after: eb27
+   diff bytes: ['0x5ac0bf']
+   disasm: ['jmp 0x1405ac0e8']
+   PASS
+
+[test2 idempotent] state=2 (expect 2) stable=True diffs=['0x5ac0bf'] PASS
+
+[test3 pre-patched] state=2 orig=0xEB (expect 2/0xEB) PASS
+
+[test4 missing string] state=3 (expect 3) unchanged=True PASS
+
+[test5 broken block] state=4 (expect 4) unchanged=True PASS
+
+[test5b semantic fallback] state=1 mode=2 disp=0x478 (expect 1/2/0x478) PASS
+
+[test6 garbage] state=6 (expect 6) PASS
+
+===== SUMMARY: ALL PASS

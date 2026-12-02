@@ -1,0 +1,9 @@
+Source: ETS2 1.62.3.3 game.log.txt (plugin load / bus job selection / unload)
+Personal paths and profile names removed for publication.
+
+00:00:34.124 : loading 'ets2_coach_hook' '<game>/bin/win_x64/plugins/ets2_coach_hook.dll'
+00:00:35.951 : [ets2la_plugin] Detected matching game version: Euro Truck Simulator 2 1.62.3.3s
+00:05:34.720 : [Bus job selection]: from 'city.frankfurt'
+00:06:13.239 : [Bus job selection]: from 'city.frankfurt'
+00:06:13.239 : [Bus job selection]: from 'city.frankfurt'
+00:08:52.815 : unloaded 'ets2_coach_hook'

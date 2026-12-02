@@ -1,0 +1,11 @@
+ETS2 客车翻覆不作废
+Copyright (C) 2026 sofa7320
+
+This project is licensed under the GNU General Public License v3.0
+(SPDX-License-Identifier: GPL-3.0-only). See LICENSE for the full text.
+
+Euro Truck Simulator 2 is a trademark of SCS Software. This project is not
+affiliated with, endorsed by, or sponsored by SCS Software.
+
+This repository does not contain the game executable, game archives (.scs),
+or any other game assets. Users must own a legitimate copy of the game.

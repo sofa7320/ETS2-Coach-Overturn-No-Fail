@@ -1,0 +1,12 @@
+pid=17484 base=0x7FF7703A0000 size=0x39F8000
+bytes @ branch-0x10: 80b0310000488b481880b97004000000eb27488d051097d00148894424604c8d442460488d051f97
+disassembly:
+  0x7FF77094C0AF  80b0310000488b     xor byte ptr [rax + 0x48000031], 0x8b
+  0x7FF77094C0B6  481880b9700400     sbb byte ptr [rax + 0x470b9], al
+  0x7FF77094C0BD  0000               add byte ptr [rax], al
+  0x7FF77094C0BF  eb27               jmp 0x7ff77094c0e8  <== branch
+  0x7FF77094C0C1  488d051097d001     lea rax, [rip + 0x1d09710]
+  0x7FF77094C0C8  4889442460         mov qword ptr [rsp + 0x60], rax
+  0x7FF77094C0CD  4c8d442460         lea r8, [rsp + 0x60]
+branch bytes: eb27 (expected eb27 if patched)
+string: b'@@bus_job_bus_overturned_text@@'

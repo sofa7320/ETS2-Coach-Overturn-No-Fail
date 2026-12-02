@@ -1,0 +1,15 @@
+# Never commit the game executable or local/private data.
+/eurotrucks2.exe
+*.exe
+/build/
+*.pdb
+*.lib
+*.obj
+__pycache__/
+*.pyc
+*.zip
+/logs/
+/snapshots/
+/analysis/
+/他人研究内容/
+/tools/gh/

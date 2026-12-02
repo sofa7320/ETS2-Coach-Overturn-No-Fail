@@ -1,0 +1,15 @@
+[2026-12-03 01:25:14] event=dllmain sdk_version=0 version=1.0.0
+[2026-12-03 01:25:14] image base=0x7FF7703A0000 size=0x39F8000 timestamp=0x6AF6FD2F
+[2026-12-03 01:25:14] host=<game>\bin\win_x64\eurotrucks2.exe
+[2026-12-03 01:25:14] overturn_string_rva=0x22B57D8 fade_string_rva=0x22B57F8 lea_refs=1
+[2026-12-03 01:25:14] cmp_rva=0x5AC0B8 struct_disp=0x470 branch_rva=0x5AC0BF branch_len=2
+[2026-12-03 01:25:14] je_target_rva=0x5AC0E8 orig=0x74 new=0xEB exact_sig_hits=1 mode=1
+[2026-12-03 01:25:14] RESULT: PATCHED
+[2026-12-03 01:25:16] event=scs_telemetry_init sdk_version=65537 version=1.0.0
+[2026-12-03 01:25:16] image base=0x7FF7703A0000 size=0x39F8000 timestamp=0x6AF6FD2F
+[2026-12-03 01:25:16] host=<game>\bin\win_x64\eurotrucks2.exe
+[2026-12-03 01:25:16] overturn_string_rva=0x22B57D8 fade_string_rva=0x22B57F8 lea_refs=1
+[2026-12-03 01:25:16] cmp_rva=0x5AC0B8 struct_disp=0x470 branch_rva=0x5AC0BF branch_len=2
+[2026-12-03 01:25:16] je_target_rva=0x5AC0E8 orig=0x74 new=0xEB exact_sig_hits=1 mode=1
+[2026-12-03 01:25:16] RESULT: PATCHED
+[2026-12-03 01:32:51] scs_telemetry_shutdown
