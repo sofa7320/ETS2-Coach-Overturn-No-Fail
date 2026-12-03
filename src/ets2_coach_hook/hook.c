@@ -53,11 +53,11 @@
 
 #define HOOK_VERSION "1.0.0"
 
-#if defined(_MSC_VER)
-#define HOOK_EXPORT __declspec(dllexport)
-#else
-#define HOOK_EXPORT __declspec(dllexport)
+#ifndef _WIN32
+#error "This project only supports Windows."
 #endif
+
+#define HOOK_EXPORT __declspec(dllexport)
 
 /* ------------------------------------------------------------------ */
 /* result type (shared with the offline test harness)                  */
