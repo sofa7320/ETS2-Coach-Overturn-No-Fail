@@ -7,63 +7,39 @@ Euro Truck Simulator 2 1.62.3.3
 eurotrucks2.exe SHA-256:
 055EC5343D53BD427DE54B06ECA74937F0D348DBB0C5D71862EDDDCF45E2DB66
 
-版本 1.0.1 起提供两个 DLL
---------------------------
-1) ets2_coach_hook.dll
-   默认版本：只让“翻车不判任务失败”，不改变客车物理。
-   客车仍会自动扶正；这是 v1.0.0 的向后兼容版本。
-
-2) ets2_coach_hook_normal_overturn.dll
-   正常翻覆版本（实验性）：在默认版本基础上，关闭客车的自动扶正，
-   让客车能像卡车一样翻停并保持倾覆。同时保留“翻车不判任务失败”。
-
-注意：一次只能安装一个 DLL。两个都放会同时加载两个插件。
-正常翻覆版本会同时影响 bus/heavy 的初始化助力，建议先单人模式测试。
-
-
 文件说明
 --------
-ets2_coach_hook.dll                         默认 DLL
-ets2_coach_hook_normal_overturn.dll         正常翻覆 DLL（实验）
-dist\...                                     GitHub 仓库中的成品位置
-使用说明.txt                                 本文件
-README.md                                    更完整的说明
-docs\REPORT.md                               任务失败 Hook 详细报告
-docs\NORMAL_OVERTURN.md                      正常翻覆补丁说明
-LICENSE                                      GNU GPL v3.0 许可证
+ets2_coach_hook.dll        成品 DLL（release 压缩包根目录）
+dist\ets2_coach_hook.dll   成品 DLL（GitHub 仓库中的位置）
+使用说明.txt                本文件
+README.md                   更完整的说明
+docs\REPORT.md              详细研究报告
+LICENSE                     GNU GPL v3.0 许可证
 
 
 一、安装
 --------
 1. 关闭游戏。
-2. 从 Release 的两个 zip 中选一个，解压出 DLL。
-3. 把 DLL 复制到：
+2. 把 ets2_coach_hook.dll 复制到：
 
    <游戏目录>\bin\win_x64\plugins\
 
    如果 plugins 文件夹不存在，请手动创建。
-   默认版本建议命名为 ets2_coach_hook.dll；
-   正常翻覆版本可以命名为 ets2_coach_hook.dll 或
-   ets2_coach_hook_normal_overturn.dll，但不要同时放两个。
-4. 启动游戏，载入存档即可，不需要启动器或注入器。
+3. 启动游戏，载入存档即可，不需要启动器或注入器。
 
 
 二、脚本安装（可选）
 --------------------
 在仓库根目录运行：
 
-默认版本：
 powershell -ExecutionPolicy Bypass -File .\tools\install.ps1
 
-正常翻覆版本：
-powershell -ExecutionPolicy Bypass -File .\tools\install.ps1 -Variant normal
-
 游戏路径特殊时：
-powershell -ExecutionPolicy Bypass -File .\tools\install.ps1 -GamePath "D:\SteamLibrary\steamapps\common\Euro Truck Simulator 2" -Variant normal
+
+powershell -ExecutionPolicy Bypass -File .\tools\install.ps1 -GamePath "D:\SteamLibrary\steamapps\common\Euro Truck Simulator 2"
 
 脚本会自动查找 Steam 库；若目标 exe 哈希与已分析版本不一致会拒绝安装
 （可用 -Force 跳过，但能否真正生效仍要看 DLL 日志）。
-脚本会移除另一种命名的插件，避免同时加载两个。
 
 
 三、如何确认生效
@@ -81,16 +57,6 @@ powershell -ExecutionPolicy Bypass -File .\tools\install.ps1 -GamePath "D:\Steam
 
    RESULT: PATCHED
 
-   默认版本还会看到：
-   variant=overturn-unchanged
-
-   正常翻覆版本还会看到：
-   variant=normal-overturn
-   physics_b1: PATCHED ...
-   physics_b2: PATCHED ...
-   physics_b3: PATCHED ...
-   physics_result: ALL_PATCHED
-
    mode=1 表示同构建精确匹配；
    mode=2 表示按语义锚点匹配（版本略有差异但结构一致）。
 
@@ -103,24 +69,15 @@ powershell -ExecutionPolicy Bypass -File .\tools\install.ps1 -GamePath "D:\Steam
 
    此时需要针对该版本重新分析，不要强行使用。
 
-4. 正常翻覆版本必须看到 physics_result: ALL_PATCHED；
-   如果是 PARTIAL，说明三处物理补丁有缺失，物理行为可能不完整。
-
 
 四、使用效果
 ------------
-默认版本：
-客车任务中车辆翻车后，不再弹出“任务失败”界面，任务继续。
+客车（Coach）任务中车辆翻车后，不再弹出“任务失败”界面，任务继续。
 车辆本身仍然处于翻车状态，请使用游戏自带的复位/救援功能把车拉起来，
 然后继续完成任务。
 
-正常翻覆版本：
-在默认效果之外，客车的自动扶正被关闭，翻车后可以保持倾覆状态。
-适合希望“像卡车一样正常翻车”的玩家。
-本版本为实验性，建议先在单人模式测试，并确认日志为 ALL_PATCHED。
-
-默认版本不修改物理、经济、客车站点、乘客、满意度、奖励、卡车任务，
-也不修改游戏 exe 文件。正常翻覆版本只额外修改上述三处物理分支。
+本工具不修改物理、经济、客车站点、乘客、满意度、奖励、卡车任务，
+也不修改游戏 exe 文件。
 
 
 五、临时禁用（不删除 DLL）
@@ -136,26 +93,24 @@ powershell -ExecutionPolicy Bypass -File .\tools\install.ps1 -GamePath "D:\Steam
 六、卸载
 --------
 1. 关闭游戏。
-2. 删除 plugins 文件夹里的 ets2_coach_hook.dll
-   和/或 ets2_coach_hook_normal_overturn.dll。
+2. 删除 plugins 文件夹里的 ets2_coach_hook.dll。
 3. 重启游戏，即完全恢复原版行为。
 
 也可以运行：
+
 powershell -ExecutionPolicy Bypass -File .\tools\uninstall.ps1
 
 
 七、注意事项
 ------------
-1. 默认版本只在游戏进程内存中修改 1 个字节；
-   正常翻覆版本额外修改 3 处物理代码（1 + 6 + 1 字节）。
-   都不修改磁盘上的 exe；删除 DLL 并重启游戏即可完全恢复。
+1. 本工具只在游戏进程内存中修改 1 个字节，不修改磁盘上的 exe；
+   删除 DLL 并重启游戏即可完全恢复。
 2. 仅针对 1.62.3.3 做过完整验证；其他版本可能语义匹配，也可能安全放弃，
-   以 ets2_coach_hook.log 的 RESULT / physics_result 行为准。
+   以 ets2_coach_hook.log 的 RESULT 行为准。
 3. 游戏更新后请先看日志；如果显示未匹配，需要重新分析后更新 DLL。
 4. DLL 没有代码签名，杀毒软件可能拦截或隔离；如被拦截请手动放行。
 5. TruckersMP 等第三方联机未验证；Convoy 未实测。
-6. 正常翻覆版本会同时影响 bus/heavy 的初始化助力，建议先备份存档/单人测试。
-7. 本项目与 SCS Software 无隶属关系；不包含游戏 exe、.scs 数据包或游戏资源。
+6. 本项目与 SCS Software 无隶属关系；不包含游戏 exe、.scs 数据包或游戏资源。
 
 
 八、常用命令
