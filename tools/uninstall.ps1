@@ -13,11 +13,12 @@ if (Get-Process eurotrucks2 -ErrorAction SilentlyContinue) {
 $GamePath = Find-ETS2GamePath -Explicit $GamePath
 $plugins = Join-Path $GamePath "bin\win_x64\plugins"
 $dll = Join-Path $plugins "ets2_coach_hook.dll"
+$dllNormal = Join-Path $plugins "ets2_coach_hook_normal_overturn.dll"
 $off = Join-Path $plugins "ets2_coach_hook.off"
 $log = Join-Path $plugins "ets2_coach_hook.log"
 
 $removed = $false
-foreach ($p in @($dll, $off)) {
+foreach ($p in @($dll, $dllNormal, $off)) {
     if (Test-Path $p) {
         Remove-Item $p -Force
         Write-Host "removed: $p"
