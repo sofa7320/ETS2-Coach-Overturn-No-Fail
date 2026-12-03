@@ -51,13 +51,7 @@
 #include <windows.h>
 #include <stdint.h>
 
-#define HOOK_VERSION "1.0.1"
-
-#if defined(ETS2_COACH_HOOK_NORMAL_OVERTURN)
-#define HOOK_VARIANT "normal-overturn"
-#else
-#define HOOK_VARIANT "overturn-unchanged"
-#endif
+#define HOOK_VERSION "1.0.0"
 
 #ifndef _WIN32
 #error "This project only supports Windows."
@@ -102,39 +96,6 @@ typedef struct hook_result_s {
     uint32_t refs;            /* lea references to the overturned string   */
 } hook_result;
 
-/* Physics-side patches for the "normal overturn" variant.  These are
- * deliberately independent: if one anchor disappears in a future build,
- * the other two are still applied and the log shows a partial result. */
-enum patch_state {
-    PS_NOT_RUN = 0,
-    PS_PATCHED = 1,
-    PS_ALREADY = 2,
-    PS_NOT_FOUND = 3,
-    PS_AMBIGUOUS = 4,
-    PS_PATCH_FAILED = 5
-};
-
-enum physics_state {
-    PHYS_NOT_RUN = 0,
-    PHYS_ALL = 1,
-    PHYS_PARTIAL = 2,
-    PHYS_NONE = 3
-};
-
-typedef struct patch_result_s {
-    uint32_t state;
-    uint32_t rva;
-    uint32_t orig;
-    uint32_t new_value;
-} patch_result;
-
-typedef struct physics_result_s {
-    uint32_t state;
-    patch_result b1; /* init assist: mov dl,1 -> mov dl,0 */
-    patch_result b2; /* per-frame bus righting force: jne -> jmp */
-    patch_result b3; /* g_suspension_auto_reset gate: je -> jmp */
-} physics_result;
-
 /* The 9-byte known-good pattern for ETS2 1.62.3.3:
  *   80 B9 70 04 00 00 00   cmp byte ptr [rcx+0x470], 0
  *   74 27                  je  +0x27
@@ -145,64 +106,6 @@ static const uint8_t k_exact_sig[9] = {
 
 static const char k_overturn_string[] = "@@bus_job_bus_overturned_text@@";
 static const char k_fade_string[] = "@@bus_job_failed_overturned_fade_text@@";
-
-/* ------------------------------------------------------------------ */
-/* "normal overturn" physics anchors (ETS2 1.62.3.3)                  */
-/* ------------------------------------------------------------------ */
-
-#if defined(ETS2_COACH_HOOK_NORMAL_OVERTURN) || defined(ETS2_HOOK_TEST)
-
-typedef struct phys_wild_range_s {
-    uint32_t off;
-    uint32_t len;
-} phys_wild_range;
-
-/* B1: vehicle init, bus/heavy branch:
- *   48 B8 <bus_token> 48 3B F0 74 09 48 81 FE <heavy_token> 75 13
- *   49 8B 46 18 B2 01 ... FF 90 A8 01 00 00
- * Patch the byte after B2 (1 -> 0).  The 0x01 is wildcarded so the pattern
- * still matches after our own patch (idempotency).
- */
-static const uint8_t k_phys_b1[43] = {
-    0x48, 0xB8, 0xDD, 0x51, 0x9D, 0xCA, 0x88, 0x01, 0x00, 0x00,
-    0x48, 0x3B, 0xF0, 0x74, 0x09,
-    0x48, 0x81, 0xFE, 0x7D, 0x82, 0xD2, 0x03,
-    0x75, 0x13,
-    0x49, 0x8B, 0x46, 0x18,
-    0xB2, 0x01,
-    0x48, 0x8B, 0x48, 0x30,
-    0x48, 0x8B, 0x01,
-    0xFF, 0x90, 0xA8, 0x01, 0x00, 0x00
-};
-static const phys_wild_range k_phys_b1_wild[] = { { 0x1D, 1 } };
-
-/* B2: per-frame bus righting force:
- *   48 B8 <bus_token> 48 39 87 58 02 00 00 0F 85 <rel32>
- * Wildcard the 6-byte near jcc so the pattern matches after E9+rel32+90.
- */
-static const uint8_t k_phys_b2[23] = {
-    0x48, 0xB8, 0xDD, 0x51, 0x9D, 0xCA, 0x88, 0x01, 0x00, 0x00,
-    0x48, 0x39, 0x87, 0x58, 0x02, 0x00, 0x00,
-    0x0F, 0x85, 0x18, 0x01, 0x00, 0x00
-};
-static const phys_wild_range k_phys_b2_wild[] = { { 0x11, 6 } };
-
-/* B3: g_suspension_auto_reset gate:
- *   48 8D 0D <cvar> E8 <getter> 85 C0 74 <rel8>
- *   F3 0F 10 83 F0 02 00 00
- * Wildcard RIP-relative operands and the short je itself.
- */
-static const uint8_t k_phys_b3[24] = {
-    0x48, 0x8D, 0x0D, 0x76, 0xC4, 0x55, 0x02,
-    0xE8, 0x51, 0xF2, 0x97, 0xFF,
-    0x85, 0xC0, 0x74, 0x27,
-    0xF3, 0x0F, 0x10, 0x83, 0xF0, 0x02, 0x00, 0x00
-};
-static const phys_wild_range k_phys_b3_wild[] = {
-    { 0x03, 4 }, { 0x09, 4 }, { 0x0E, 2 }
-};
-
-#endif /* normal-overturn physics anchors */
 
 /* ------------------------------------------------------------------ */
 /* small freestanding helpers (no CRT dependency in the hot path)      */
@@ -414,220 +317,6 @@ static uint32_t find_lea_refs(BYTE *base, IMAGE_NT_HEADERS64 *nt, uint32_t targe
     }
     return count;
 }
-
-/* ------------------------------------------------------------------ */
-/* "normal overturn" physics patch helpers                             */
-/* ------------------------------------------------------------------ */
-
-#if defined(ETS2_COACH_HOOK_NORMAL_OVERTURN) || defined(ETS2_HOOK_TEST)
-
-static int phys_is_wild(uint32_t off, const phys_wild_range *wild, uint32_t nwild)
-{
-    uint32_t i;
-    for (i = 0; i < nwild; ++i) {
-        if (off >= wild[i].off && off < wild[i].off + wild[i].len) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static uint32_t find_phys_pattern(BYTE *base, IMAGE_NT_HEADERS64 *nt,
-                                  const uint8_t *pat, uint32_t len,
-                                  const phys_wild_range *wild, uint32_t nwild,
-                                  uint32_t *out_rva)
-{
-    IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt);
-    uint32_t count = 0;
-    uint32_t first = 0;
-    uint32_t i;
-
-    *out_rva = 0;
-    for (i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
-        uint32_t vsize = section_size(&s[i]);
-        uint32_t j;
-
-        if (!(s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) || vsize < len) {
-            continue;
-        }
-        for (j = 0; j + len <= vsize; ++j) {
-            BYTE *p = base + s[i].VirtualAddress + j;
-            uint32_t k;
-            for (k = 0; k < len; ++k) {
-                if (phys_is_wild(k, wild, nwild)) {
-                    continue;
-                }
-                if (p[k] != pat[k]) {
-                    break;
-                }
-            }
-            if (k == len) {
-                if (count == 0) {
-                    first = s[i].VirtualAddress + j;
-                }
-                ++count;
-                if (count > 1) {
-                    *out_rva = first;
-                    return count;
-                }
-            }
-        }
-    }
-    *out_rva = first;
-    return count;
-}
-
-static int patch_phys_bytes(BYTE *base, uint32_t rva,
-                            const uint8_t *expect, const uint8_t *repl, uint32_t len)
-{
-    BYTE *p = base + rva;
-    DWORD old_prot = 0;
-    DWORD tmp_prot = 0;
-    uint32_t i;
-
-    if (hook_memcmp(p, expect, len) != 0) {
-        return 0;
-    }
-    if (!VirtualProtect(p, len, PAGE_EXECUTE_READWRITE, &old_prot)) {
-        return 0;
-    }
-    for (i = 0; i < len; ++i) {
-        p[i] = repl[i];
-    }
-    FlushInstructionCache(GetCurrentProcess(), p, len);
-    VirtualProtect(p, len, old_prot, &tmp_prot);
-    return 1;
-}
-
-/* Turn a near jne (0F 85 rel32) into a near jmp (E9 rel32 + NOP). */
-static int patch_phys_near_jne_to_jmp(BYTE *base, uint32_t rva)
-{
-    BYTE *p = base + rva;
-    int32_t rel;
-    int64_t target;
-    int32_t new_rel;
-    uint8_t repl[6];
-    DWORD old_prot = 0;
-    DWORD tmp_prot = 0;
-    uint32_t i;
-
-    if (p[0] != 0x0F || p[1] != 0x85) {
-        return 0;
-    }
-    rel = *(const int32_t *)(p + 2);
-    target = (int64_t)rva + 6 + (int64_t)rel;
-    new_rel = (int32_t)(target - ((int64_t)rva + 5));
-    repl[0] = 0xE9;
-    repl[1] = (uint8_t)(new_rel & 0xFF);
-    repl[2] = (uint8_t)((new_rel >> 8) & 0xFF);
-    repl[3] = (uint8_t)((new_rel >> 16) & 0xFF);
-    repl[4] = (uint8_t)((new_rel >> 24) & 0xFF);
-    repl[5] = 0x90;
-
-    if (!VirtualProtect(p, 6, PAGE_EXECUTE_READWRITE, &old_prot)) {
-        return 0;
-    }
-    for (i = 0; i < 6; ++i) {
-        p[i] = repl[i];
-    }
-    FlushInstructionCache(GetCurrentProcess(), p, 6);
-    VirtualProtect(p, 6, old_prot, &tmp_prot);
-    return 1;
-}
-
-static void apply_physics_core(BYTE *base, physics_result *pr)
-{
-    IMAGE_NT_HEADERS64 *nt = 0;
-    uint32_t rva = 0;
-    uint32_t hits = 0;
-    uint32_t good = 0;
-
-    hook_memzero(pr, sizeof(*pr));
-    if (!image_headers(base, &nt)) {
-        pr->state = PHYS_NONE;
-        return;
-    }
-
-    /* B1: vehicle init assist (bus/heavy) -- mov dl,1 -> mov dl,0. */
-    hits = find_phys_pattern(base, nt, k_phys_b1, sizeof(k_phys_b1),
-                             k_phys_b1_wild, 1, &rva);
-    if (hits == 1) {
-        pr->b1.rva = rva + 0x1D;
-        pr->b1.orig = base[rva + 0x1D];
-        if (base[rva + 0x1C] == 0xB2 && base[rva + 0x1D] == 0x00) {
-            pr->b1.state = PS_ALREADY;
-            pr->b1.new_value = 0;
-        } else if (base[rva + 0x1C] == 0xB2 && base[rva + 0x1D] == 0x01) {
-            static const uint8_t one[1] = { 0x01 };
-            static const uint8_t zero[1] = { 0x00 };
-            if (patch_phys_bytes(base, rva + 0x1D, one, zero, 1)) {
-                pr->b1.state = PS_PATCHED;
-                pr->b1.new_value = 0;
-            } else {
-                pr->b1.state = PS_PATCH_FAILED;
-            }
-        } else {
-            pr->b1.state = PS_NOT_FOUND;
-        }
-    } else {
-        pr->b1.state = hits ? PS_AMBIGUOUS : PS_NOT_FOUND;
-    }
-
-    /* B2: per-frame righting force for suspension_class bus. */
-    hits = find_phys_pattern(base, nt, k_phys_b2, sizeof(k_phys_b2),
-                             k_phys_b2_wild, 1, &rva);
-    if (hits == 1) {
-        pr->b2.rva = rva + 0x11;
-        pr->b2.orig = base[rva + 0x11];
-        if (base[rva + 0x11] == 0xE9 && base[rva + 0x16] == 0x90) {
-            pr->b2.state = PS_ALREADY;
-            pr->b2.new_value = 0xE9;
-        } else if (base[rva + 0x11] == 0x0F && base[rva + 0x12] == 0x85) {
-            if (patch_phys_near_jne_to_jmp(base, rva + 0x11)) {
-                pr->b2.state = PS_PATCHED;
-                pr->b2.new_value = 0xE9;
-            } else {
-                pr->b2.state = PS_PATCH_FAILED;
-            }
-        } else {
-            pr->b2.state = PS_NOT_FOUND;
-        }
-    } else {
-        pr->b2.state = hits ? PS_AMBIGUOUS : PS_NOT_FOUND;
-    }
-
-    /* B3: g_suspension_auto_reset gate -- je skip -> jmp skip. */
-    hits = find_phys_pattern(base, nt, k_phys_b3, sizeof(k_phys_b3),
-                             k_phys_b3_wild, 3, &rva);
-    if (hits == 1) {
-        pr->b3.rva = rva + 0x0E;
-        pr->b3.orig = base[rva + 0x0E];
-        if (base[rva + 0x0E] == 0xEB) {
-            pr->b3.state = PS_ALREADY;
-            pr->b3.new_value = 0xEB;
-        } else if (base[rva + 0x0E] == 0x74) {
-            static const uint8_t je[1] = { 0x74 };
-            static const uint8_t jmp[1] = { 0xEB };
-            if (patch_phys_bytes(base, rva + 0x0E, je, jmp, 1)) {
-                pr->b3.state = PS_PATCHED;
-                pr->b3.new_value = 0xEB;
-            } else {
-                pr->b3.state = PS_PATCH_FAILED;
-            }
-        } else {
-            pr->b3.state = PS_NOT_FOUND;
-        }
-    } else {
-        pr->b3.state = hits ? PS_AMBIGUOUS : PS_NOT_FOUND;
-    }
-
-    if (pr->b1.state == PS_PATCHED || pr->b1.state == PS_ALREADY) ++good;
-    if (pr->b2.state == PS_PATCHED || pr->b2.state == PS_ALREADY) ++good;
-    if (pr->b3.state == PS_PATCHED || pr->b3.state == PS_ALREADY) ++good;
-    pr->state = (good == 3) ? PHYS_ALL : (good ? PHYS_PARTIAL : PHYS_NONE);
-}
-
-#endif /* normal-overturn physics helpers */
 
 /* ------------------------------------------------------------------ */
 /* semantic validation of one lea candidate                            */
@@ -890,7 +579,6 @@ static WCHAR g_off_path[MAX_PATH * 4];
 static WCHAR g_host_path[MAX_PATH * 4];
 static int g_log_ready;
 static hook_result g_hr;
-static physics_result g_phys;
 static volatile LONG g_lock;
 
 static char *str_append(char *dst, char *end, const char *src)
@@ -1064,30 +752,6 @@ static const char *state_name(uint32_t state)
     }
 }
 
-#if defined(ETS2_COACH_HOOK_NORMAL_OVERTURN)
-static const char *patch_state_name(uint32_t state)
-{
-    switch (state) {
-    case PS_PATCHED: return "PATCHED";
-    case PS_ALREADY: return "ALREADY_PATCHED";
-    case PS_NOT_FOUND: return "NOT_FOUND";
-    case PS_AMBIGUOUS: return "AMBIGUOUS";
-    case PS_PATCH_FAILED: return "PATCH_FAILED";
-    default: return "NOT_RUN";
-    }
-}
-
-static const char *physics_state_name(uint32_t state)
-{
-    switch (state) {
-    case PHYS_ALL: return "ALL_PATCHED";
-    case PHYS_PARTIAL: return "PARTIAL";
-    case PHYS_NONE: return "NONE";
-    default: return "NOT_RUN";
-    }
-}
-#endif
-
 static void log_result(const char *event, uint32_t sdk_version)
 {
     char line[768];
@@ -1103,10 +767,6 @@ static void log_result(const char *event, uint32_t sdk_version)
     p = str_append(p, end, " sdk_version=");
     p = str_append_dec(p, end, sdk_version);
     p = str_append(p, end, " version=" HOOK_VERSION);
-    log_line(line);
-
-    p = line;
-    p = str_append(p, end, "variant=" HOOK_VARIANT);
     log_line(line);
 
     p = line;
@@ -1160,46 +820,6 @@ static void log_result(const char *event, uint32_t sdk_version)
     p = str_append(p, end, "RESULT: ");
     p = str_append(p, end, state_name(g_hr.state));
     log_line(line);
-
-#if defined(ETS2_COACH_HOOK_NORMAL_OVERTURN)
-    p = line;
-    p = str_append(p, end, "physics_b1: ");
-    p = str_append(p, end, patch_state_name(g_phys.b1.state));
-    p = str_append(p, end, " rva=0x");
-    p = str_append_hex(p, end, g_phys.b1.rva);
-    p = str_append(p, end, " orig=0x");
-    p = str_append_hex(p, end, g_phys.b1.orig);
-    p = str_append(p, end, " new=0x");
-    p = str_append_hex(p, end, g_phys.b1.new_value);
-    log_line(line);
-
-    p = line;
-    p = str_append(p, end, "physics_b2: ");
-    p = str_append(p, end, patch_state_name(g_phys.b2.state));
-    p = str_append(p, end, " rva=0x");
-    p = str_append_hex(p, end, g_phys.b2.rva);
-    p = str_append(p, end, " orig=0x");
-    p = str_append_hex(p, end, g_phys.b2.orig);
-    p = str_append(p, end, " new=0x");
-    p = str_append_hex(p, end, g_phys.b2.new_value);
-    log_line(line);
-
-    p = line;
-    p = str_append(p, end, "physics_b3: ");
-    p = str_append(p, end, patch_state_name(g_phys.b3.state));
-    p = str_append(p, end, " rva=0x");
-    p = str_append_hex(p, end, g_phys.b3.rva);
-    p = str_append(p, end, " orig=0x");
-    p = str_append_hex(p, end, g_phys.b3.orig);
-    p = str_append(p, end, " new=0x");
-    p = str_append_hex(p, end, g_phys.b3.new_value);
-    log_line(line);
-
-    p = line;
-    p = str_append(p, end, "physics_result: ");
-    p = str_append(p, end, physics_state_name(g_phys.state));
-    log_line(line);
-#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -1270,7 +890,6 @@ static void ensure_patch(void)
     }
 
     hook_memzero(&g_hr, sizeof(g_hr));
-    hook_memzero(&g_phys, sizeof(g_phys));
     g_host_path[0] = 0;
     {
         DWORD n = GetModuleFileNameW(0, g_host_path,
@@ -1288,15 +907,6 @@ static void ensure_patch(void)
     } else {
         HMODULE exe = GetModuleHandleW(0);
         apply_core((BYTE *)exe, &g_hr);
-#if defined(ETS2_COACH_HOOK_NORMAL_OVERTURN)
-        /* Only add the physics patches when the job-failure bypass is
-         * present; otherwise a normal overturn could still fail the job. */
-        if (g_hr.state == HS_PATCHED || g_hr.state == HS_ALREADY) {
-            apply_physics_core((BYTE *)exe, &g_phys);
-        } else {
-            g_phys.state = PHYS_NONE;
-        }
-#endif
     }
     InterlockedExchange(&g_lock, 2);
 }
@@ -1365,20 +975,5 @@ HOOK_EXPORT uint32_t ets2_hook_test_apply(void *image, hook_result *out)
 HOOK_EXPORT uint32_t ets2_hook_test_struct_size(void)
 {
     return (uint32_t)sizeof(hook_result);
-}
-
-HOOK_EXPORT uint32_t ets2_hook_test_apply_physics(void *image, physics_result *out)
-{
-    physics_result r;
-    apply_physics_core((BYTE *)image, &r);
-    if (out) {
-        *out = r;
-    }
-    return r.state;
-}
-
-HOOK_EXPORT uint32_t ets2_hook_test_physics_struct_size(void)
-{
-    return (uint32_t)sizeof(physics_result);
 }
 #endif
